@@ -1,7 +1,7 @@
 PY := .venv/bin/python
 ROWS ?= 300000
 MAX_ROWS ?= 2000000
-.PHONY: setup synth ingest train api web test check
+.PHONY: setup synth ingest train api web test check up down docker-train
 
 setup:            ## create venv + install Python and web deps
 	python3 -m venv .venv
@@ -28,3 +28,13 @@ test:
 
 check: test       ## tests + front-end typecheck
 	cd web && npm run typecheck
+
+up:               ## build + run the full stack in Docker → http://localhost:8080
+	docker compose up -d --build
+
+down:
+	docker compose down
+
+docker-train:     ## generate data + train inside Docker (no local Python needed)
+	docker compose run --rm pipeline synth --rows $(ROWS)
+	docker compose run --rm pipeline train --max-rows $(MAX_ROWS)

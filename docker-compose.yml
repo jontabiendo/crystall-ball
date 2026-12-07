@@ -26,6 +26,7 @@ services:
     image: crystal-ball-api
     build: { context: ., dockerfile: api/Dockerfile }
     entrypoint: ["python", "-m", "pipeline"]
+    user: "${UID:-1000}:${GID:-1000}"  # files written to ./data and ./models stay owned by you
     volumes:
       - ./data:/app/data
       - ./models:/app/models

@@ -32,6 +32,18 @@ make web            # terminal 2 → http://localhost:5173
 make check          # pytest + TypeScript typecheck
 ```
 
+### With Docker only
+
+```bash
+make docker-train   # synthetic data + training inside the pipeline container
+make up             # api + nginx-served web → http://localhost:8080
+make down
+```
+
+`docker compose` runs three services: `api` (FastAPI, with `./models` mounted read-only), `web`
+(built React app served by nginx, which forwards `/api` to the API) and `pipeline` (the same Python
+image, run on demand, writing to `./data` and `./models` as your user).
+
 ## Using the real data
 
 1. Download `itineraries.csv` from Kaggle: **"Flight Prices"** by dilwong (Expedia, Apr–Nov 2022,
@@ -63,4 +75,4 @@ and features. The modeling layer is domain-agnostic.
 - [ ] Fan chart showing all confidence levels at once
 - [ ] MLflow experiment tracking; compare model variants
 - [ ] Small CSV uploads in the UI (size-capped) for user-supplied fares
-- [ ] Docker Compose + deploy (front end: Vercel/GitHub Pages, API: Fly.io/Render, data: Cloudflare R2)
+- [ ] Deploy (front end: Vercel/GitHub Pages, API: Fly.io/Render, data: Cloudflare R2)
