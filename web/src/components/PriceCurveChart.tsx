@@ -78,7 +78,9 @@ export function PriceCurveChart({ points, cheapest, level }: Props) {
       hoverlabel: { bgcolor: c.surface, bordercolor: c.grid, font: { color: c.text } },
       xaxis: {
         title: { text: "Days before departure" },
-        autorange: "reversed",
+        // Fixed range (reversed: far-out on the left). Autorange would stretch the axis to fit the
+        // "Cheapest" text label, which on a phone pushed the axis out to 100 days.
+        range: [far.days_until + 0.5, 0.5],
         gridcolor: c.grid, zeroline: false, fixedrange: true,
         showspikes: true, spikemode: "across", spikethickness: 1, spikecolor: c.muted, spikedash: "dot",
       },

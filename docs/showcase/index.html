@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crystal Ball Showcase</title>
+<meta name="claude:search" content="A project showcase for Crystal Ball, a web app that forecasts flight fares for every booking day with calibrated likely ranges. It walks through how to use the site with screenshots, the data pipeline and tech stack, model accuracy, and engineering highlights. Laid out like an illustrated case study with a blue title band, a route-map style pipeline, and annotated app screenshots.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE work: a portfolio case study, confident and exact, written for engineers and hiring managers
+   IDEA an airline route map and boarding pass: the pipeline is a route with stations, figures read like a pass
+   PICTURE the live app screenshot, large, on the blue band; a route-line diagram of the pipeline
+   COLOUR the app's own blue #257de0 leads; deep blue #0d3a78 band; white ground; coral #ff6f59 only for findings
+   TYPE Inter Tight 700 display + Inter text
+   LAYOUT laptop: title and figures across the top of the band, screenshot full width beneath; phone: stacked title, figures, shot */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1420);--ink:light-dark(#14161c,#eef1f7);--muted:light-dark(#596172,#a4adbf);--line:light-dark(#e2e6ee,#263047);--panel:light-dark(#f3f6fb,#161d2d);--blue:light-dark(#257de0,#4b9cf2);--band:#0d3a78;--band2:#0a2f63;--coral:light-dark(#e2553f,#ff7d67);--pale:#cfe2fb}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+img{max-width:100%;height:auto;display:block}
+a{color:var(--blue)}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0;text-wrap:balance}
+h2{font-size:clamp(28px,3.6vw,40px)}
+h3{font-size:20px;line-height:1.2}
+p{margin:0}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding:clamp(32px,5vw,72px) max(5vw,16px)}
+.hero{background:linear-gradient(180deg,var(--band) 0%,var(--band) 72%,var(--bg) 72%);color:#fff;padding-bottom:clamp(24px,4vw,48px)}
+.top{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px 48px;align-items:end}
+.hero h1{font-size:clamp(40px,6vw,64px)}
+.hero .lede{font-size:clamp(17px,1.6vw,20px);color:var(--pale);margin-top:14px;max-width:34em}
+.links{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;font-weight:600;text-decoration:none;font-size:15px}
+.btn.solid{background:#fff;color:var(--band)}
+.btn.ghost{border:1px solid rgba(255,255,255,.45);color:#fff}
+.btn:focus-visible{outline:3px solid #ffd2c9;outline-offset:2px}
+.pass{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid rgba(255,255,255,.28);border-radius:14px;overflow:hidden}
+.pass div{padding:14px 16px;border-top:1px dashed rgba(255,255,255,.28)}
+.pass div:nth-child(-n+2){border-top:0}
+.pass div:nth-child(odd){border-right:1px dashed rgba(255,255,255,.28)}
+.pass b{display:block;font:700 clamp(24px,2.6vw,32px)/1.1 "Inter Tight",Inter,sans-serif;white-space:nowrap}
+.pass span{font-size:13px;color:var(--pale)}
+.shot{margin-top:clamp(28px,4vw,44px);border-radius:14px;overflow:hidden;box-shadow:0 1px 0 rgba(0,0,0,.06),0 18px 40px -18px rgba(5,25,60,.55);border:1px solid var(--line);background:#fff}
+.cap{font-size:14px;color:var(--muted);margin-top:10px}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+nav.scroll a{flex:none;text-decoration:none;color:var(--ink);font-size:14px;font-weight:500;padding:8px 12px;border-radius:999px;border:1px solid var(--line)}
+nav.scroll a:hover{border-color:var(--blue);color:var(--blue)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+.intro{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:20px 48px;margin-bottom:32px;align-items:end}
+.intro p{color:var(--muted);font-size:17px;max-width:42em}
+.steps{display:grid;gap:40px}
+.step{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.6fr);gap:20px 40px;align-items:center}
+.step .n{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--blue);color:#fff;font-weight:700;margin-bottom:12px}
+.step p{color:var(--muted);margin-top:8px}
+.step ul{margin:10px 0 0;padding-left:18px;color:var(--muted)}
+.frame{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.pair figure,.duo figure{margin:0}
+.pair figcaption,.duo figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+.alt{background:var(--panel)}
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.duo h3{margin-bottom:6px}
+.duo .num{color:var(--coral);font-weight:700}
+.route{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin-top:8px}
+.route::before{content:"";position:absolute;left:12px;right:12px;top:15px;height:6px;border-radius:3px;background:var(--blue)}
+.stop{position:relative;padding:44px 18px 0 0}
+.stop::before{content:"";position:absolute;left:4px;top:7px;width:22px;height:22px;border-radius:50%;background:var(--bg);border:6px solid var(--blue)}
+.stop.key::before{border-color:var(--coral)}
+.stop h3{font-size:18px}
+.stop .t{font-size:13px;color:var(--blue);font-weight:600;margin-top:4px}
+.stop p{font-size:15px;color:var(--muted);margin-top:6px}
+.zone{font-size:13px;color:var(--muted);margin-top:28px}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:12px 16px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font-size:13px;color:var(--muted);font-weight:600}
+td:first-child{font-weight:600;white-space:nowrap}
+td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.acc{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px 40px;align-items:start}
+.acc p{color:var(--muted);margin-top:12px}
+.acc .callout{border-left:4px solid var(--coral);padding:4px 0 4px 16px;color:var(--ink);margin-top:18px}
+.bars{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:8px}
+.bars li{display:grid;grid-template-columns:9.5em minmax(0,1fr) 3em;gap:10px;align-items:center;font-size:14px}
+.bars i{display:block;height:10px;border-radius:0 4px 4px 0;background:var(--blue)}
+.bars em{font-style:normal;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.card{border:1px solid var(--line);border-radius:12px;padding:20px;background:var(--bg)}
+.card p{color:var(--muted);margin-top:8px;font-size:15px}
+.views{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(0,1fr);gap:24px;align-items:start;margin-top:28px}
+.phone{max-width:260px;margin:0 auto;border-radius:28px;border:8px solid #1d2433;overflow:hidden;max-height:620px}
+.road{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 32px;margin:18px 0 0;padding:0;list-style:none}
+.road li{padding:12px 0;border-top:1px solid var(--line)}
+.road b{display:block}
+.road span{color:var(--muted);font-size:15px}
+footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
+@media(max-width:900px){.top,.intro,.step,.acc,.views{grid-template-columns:minmax(0,1fr)}.grid3{grid-template-columns:minmax(0,1fr)}.route{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:28px}.route::before{display:none}.stop{padding-top:40px}}
+@media(max-width:600px){.pair,.duo,.road{grid-template-columns:minmax(0,1fr)}.route{grid-template-columns:minmax(0,1fr)}.hero{background:var(--band)}.hero .shot{border-color:rgba(255,255,255,.2)}table{font-size:13px}th,td{padding:8px 10px}.bars li{grid-template-columns:7.5em minmax(0,1fr) 2.6em}}
+@media(prefers-reduced-motion:no-preference){.shot img{animation:rise .7s ease-out both}@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}}
+</style>
+</head>
+<body>
+
+<header class="band hero">
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>Crystal Ball: when should you book that flight?</h1>
+        <p class="lede">A full-stack data science app that predicts the fare for every day you could book, from 60 days out to the day before, with likely ranges calibrated to hold up on future data. Trained on 82 million real Expedia itineraries.</p>
+        <div class="links">
+          <a class="btn solid" href="https://github.com/jontabiendo/crystall-ball">Source on GitHub</a>
+          <a class="btn ghost" href="#use">How to use it</a>
+          <a class="btn ghost" href="#how">How it works</a>
+        </div>
+      </div>
+      <div class="pass" aria-label="Project figures">
+        <div><b>81.9M</b><span>coach itineraries modelled</span></div>
+        <div><b>23 s</b><span>to stream the 31 GB raw CSV</span></div>
+        <div><b>235</b><span>routes across 16 US airports</span></div>
+        <div><b>$71</b><span>typical error on future searches</span></div>
+      </div>
+    </div>
+    <div class="shot"><img src="img/hero.png" width="2560" height="1720" alt="Crystal Ball app showing Boston to San Francisco: controls, summary tiles saying book 2 days out at about $395, and a chart of predicted fare with an 80% range band"></div>
+  </div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+  <a href="#use">How to use it</a><a href="#findings">What it reveals</a><a href="#how">How it works</a><a href="#stack">Tech stack</a><a href="#accuracy">Accuracy</a><a href="#engineering">Engineering</a><a href="#next">Roadmap</a>
+</nav>
+
+<main>
+<section class="band" id="use">
+  <div class="wrap">
+    <div class="intro">
+      <h2>Four steps from a trip to a booking decision</h2>
+      <p>Everything updates the moment a control changes. Predictions come from models trained ahead of time, so each answer returns in milliseconds.</p>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <div><span class="n">1</span><h3>Describe the trip</h3>
+          <p>Pick an origin and destination (only routes in the data are offered), a departure date, and optionally an airline. Toggle nonstop and basic economy.</p>
+          <ul><li>Leave the airline unset to use the route's most common carrier.</li><li>Unknowns like distance and typical departure time are filled in from route statistics.</li></ul></div>
+        <div class="frame"><img src="img/controls.png" width="2080" height="304" alt="Trip controls: From, To, Departure date, Airline, Nonstop and Basic economy checkboxes, and a Confidence slider" loading="lazy"></div>
+      </div>
+      <div class="step">
+        <div><span class="n">2</span><h3>Read the booking curve</h3>
+          <p>The line is the most likely fare if you book that many days before departure; the shaded band is the likely range. Hover any day for its exact date, fare and range.</p>
+          <ul><li>The marked point is the cheapest day to book.</li><li>Tiles above summarise it: best day, likely fare, and the cost of waiting until 3 days out.</li></ul></div>
+        <div class="frame"><img src="img/hover.png" width="2080" height="912" alt="Chart with hover tooltip: Book 18 days out, most likely $458, 80% range $321 to $686" loading="lazy"></div>
+      </div>
+      <div class="step">
+        <div><span class="n">3</span><h3>Choose how sure you need to be</h3>
+          <p>The confidence slider switches between 50%, 80% and 90% ranges. A wider range is more likely to contain the real fare, and the trade-off is visible instantly because every level comes back in one request.</p></div>
+        <div class="pair">
+          <figure><div class="frame"><img src="img/level-50.png" width="2080" height="912" alt="Chart with a narrow 50% range band" loading="lazy"></div><figcaption>50%: tight, right half the time</figcaption></figure>
+          <figure><div class="frame"><img src="img/level-90.png" width="2080" height="912" alt="Chart with a wide 90% range band" loading="lazy"></div><figcaption>90%: wide, right nine times in ten</figcaption></figure>
+        </div>
+      </div>
+      <div class="step">
+        <div><span class="n">4</span><h3>Check the numbers as a table</h3>
+          <p>"Show table" swaps the chart for every booking day with its date, likely fare and range, with the cheapest row in bold. It's the accessible view of the same data, and handy for copying figures.</p></div>
+        <div class="frame"><img src="img/table.png" width="2080" height="912" alt="Table view listing days out, booking date, most likely fare and 80% range" loading="lazy"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="findings">
+  <div class="wrap">
+    <div class="intro">
+      <h2>There is no single best time to book</h2>
+      <p>The rule of thumb says fares climb as departure nears. In the 2022 data that holds on some routes and reverses on others, and the model learns each route's own curve rather than one global rule.</p>
+    </div>
+    <div class="duo">
+      <figure><div class="frame"><img src="img/classic.png" width="2080" height="1138" alt="Detroit to Atlanta: best 37 days out at $251; waiting until 3 days out costs $463" loading="lazy"></div>
+        <figcaption><h3>Detroit → Atlanta, Sep 16</h3>Book 37 days out for about $251. Wait until 3 days out and it's $463, <span class="num">$211 more</span>.</figcaption></figure>
+      <figure><div class="frame"><img src="img/hover.png" width="2080" height="912" alt="Boston to San Francisco: fares fall steadily toward departure" loading="lazy"></div>
+        <figcaption><h3>Boston → San Francisco, Aug 3</h3>Fares <span class="num">fall</span> toward departure. Raw August data agrees: median $529 booked 46–60 days out vs. $330 in the final week.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="how">
+  <div class="wrap">
+    <div class="intro">
+      <h2>From a 31 GB CSV to an answer in milliseconds</h2>
+      <p>Heavy work happens offline; the web service only loads finished models. Each stop below is a separate, testable piece.</p>
+    </div>
+    <div class="route" role="list">
+      <div class="stop" role="listitem"><h3>Ingest</h3><div class="t">Polars, streamed</div><p>82.1M raw rows read lazily, parsed and filtered to coach-only, written to Parquet. 31 GB becomes 414 MB in 23 s with 2.7 GB of memory.</p></div>
+      <div class="stop" role="listitem"><h3>Prepare</h3><div class="t">Sample and split by time</div><p>Hash-sampled to 2M rows without loading the file. Train on earlier searches, calibrate and test on later ones, as it would be used.</p></div>
+      <div class="stop key" role="listitem"><h3>Model</h3><div class="t">7 quantile models + conformal</div><p>LightGBM predicts the 5th to 95th percentiles. Conformal calibration widens each range just enough to hit its stated coverage.</p></div>
+      <div class="stop" role="listitem"><h3>Serve</h3><div class="t">FastAPI → React + Plotly</div><p>The API builds 60 booking-day rows per request and returns every confidence level at once; the UI draws the band.</p></div>
+    </div>
+    <p class="zone">Offline: ingest, prepare, model (run by <code>make train</code> or the Docker pipeline service). Online: serve.</p>
+  </div>
+</section>
+
+<section class="band alt" id="stack">
+  <div class="wrap">
+    <div class="intro">
+      <h2>Python for the data, TypeScript for the interface</h2>
+      <p>Each tool was chosen for a job it does best at this data size, and everything runs locally or in Docker Compose with one command.</p>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Layer</th><th>Tools</th><th>Why</th></tr></thead>
+        <tbody>
+          <tr><td>Data processing</td><td>Polars, Parquet, PyArrow</td><td>Lazy, multi-threaded streaming over 80M+ rows on a laptop; columnar storage 75× smaller than CSV</td></tr>
+          <tr><td>Modelling</td><td>LightGBM, scikit-learn, NumPy, pandas</td><td>Gradient boosting is the strongest choice for tabular data; quantile objective gives the ranges</td></tr>
+          <tr><td>Uncertainty</td><td>Conformalized quantile regression</td><td>Distribution-free method that corrects ranges using a held-out calibration window</td></tr>
+          <tr><td>API</td><td>FastAPI, Pydantic, Uvicorn</td><td>Typed request validation and interactive docs generated from the code</td></tr>
+          <tr><td>Front end</td><td>React 19, TypeScript, Vite, Plotly.js</td><td>Interactive band chart with crosshair tooltips; light and dark themes; phone layout</td></tr>
+          <tr><td>Infrastructure</td><td>Docker Compose, nginx, Make</td><td>API, web and pipeline as services; nginx serves the build and proxies the API</td></tr>
+          <tr><td>Quality</td><td>pytest, tsc</td><td>End-to-end test from raw CSV to API response; strict TypeScript</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="accuracy">
+  <div class="wrap acc">
+    <div>
+      <h2>Measured on searches the model never saw</h2>
+      <p>The test set is the last 15% of search dates: 304,853 fares. The model is off by $71 on a typical fare (23% of the $268 median), against $38 on the cleaner simulated data the pipeline was built with.</p>
+      <div class="tablewrap" style="margin-top:18px">
+        <table>
+          <thead><tr><th>Stated range</th><th class="num">Fares inside</th><th class="num">Before calibration</th><th class="num">Avg. width</th></tr></thead>
+          <tbody>
+            <tr><td>50%</td><td class="num">46.2%</td><td class="num">42.9%</td><td class="num">$95</td></tr>
+            <tr><td>80%</td><td class="num">77.1%</td><td class="num">74.7%</td><td class="num">$189</td></tr>
+            <tr><td>90%</td><td class="num">87.4%</td><td class="num">85.9%</td><td class="num">$243</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="callout">Ranges land about 3 points short of target. Test searches run into the November holidays, which the earlier calibration window didn't see. The app reports this shortfall instead of hiding it, and adaptive calibration is first on the roadmap.</p>
+    </div>
+    <div>
+      <div class="frame"><img src="img/accuracy.png" width="2080" height="646" alt="The app's accuracy panel showing typical error, range coverage and feature importance" loading="lazy"></div>
+      <p class="cap">The same figures appear in the app itself.</p>
+      <h3 style="margin-top:24px">What drives the price</h3>
+      <ul class="bars" id="imp"></ul>
+      <p class="cap">Share of the median model's gain. Route and airline dominate; booking lead time matters per route rather than globally.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="engineering">
+  <div class="wrap">
+    <div class="intro">
+      <h2>Details that make it trustworthy</h2>
+      <p>Data-quality checks and design decisions found while moving from simulated to real data.</p>
+    </div>
+    <div class="grid3">
+      <div class="card"><h3>Coach-only filter</h3><p>The raw data mixes cabins. Without a cabin feature, first-class fares would look like noise and widen every range, so only all-coach itineraries are kept (99.5%).</p></div>
+      <div class="card"><h3>Missing distances repaired</h3><p>Spirit never reports flight distance, the model's top input. Gaps are filled with the route's median from other carriers.</p></div>
+      <div class="card"><h3>Honest time split</h3><p>Random splits leak the future. Splitting by search date tests the model the way it's used, and a clear error stops training on data that can't be split.</p></div>
+      <div class="card"><h3>Quantiles never cross</h3><p>Seven separately trained models can disagree; predictions are sorted per row so the 10th percentile never exceeds the 90th.</p></div>
+      <div class="card"><h3>Checked against raw data</h3><p>When the model said Boston→SFO fares fall near departure, the claim was verified in the raw rows before it was shown.</p></div>
+      <div class="card"><h3>Reproducible anywhere</h3><p><code>make docker-train</code> and <code>make up</code> rebuild everything in containers, writing files as the host user.</p></div>
+    </div>
+    <div class="views">
+      <figure style="margin:0"><div class="frame"><img src="img/dark.png" width="2560" height="1720" alt="The app in dark mode" loading="lazy"></div><figcaption class="cap">Dark mode follows the system setting, with chart colours chosen for the dark surface.</figcaption></figure>
+      <figure style="margin:0"><div class="phone"><img src="img/mobile.png" width="780" height="3000" alt="The app on a phone, controls and tiles stacked above the chart" loading="lazy"></div><figcaption class="cap" style="text-align:center">Phone layout</figcaption></figure>
+    </div>
+    <figure style="margin:28px 0 0"><div class="frame"><img src="img/api-docs.png" width="2560" height="1640" alt="FastAPI interactive documentation listing health, meta, metrics and curve endpoints" loading="lazy"></div><figcaption class="cap">The API documents itself: <code>/api/flights/meta</code>, <code>/curve</code> and <code>/metrics</code> are browsable and testable at <code>/docs</code>.</figcaption></figure>
+  </div>
+</section>
+
+<section class="band" id="next">
+  <div class="wrap">
+    <h2>What's next</h2>
+    <ul class="road">
+      <li><b>Adaptive conformal calibration</b><span>Weight recent data so ranges keep their coverage as seasons change.</span></li>
+      <li><b>Buy now or wait</b><span>A classifier for the chance a fare drops by more than $X within N days.</span></li>
+      <li><b>Cabin class as a feature</b><span>Bring premium, business and first back with their own curves.</span></li>
+      <li><b>Deploy</b><span>Web on Vercel or GitHub Pages, API on Fly.io or Render, data in Cloudflare R2.</span></li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<footer class="band" style="padding-block:28px">
+  <div class="wrap">
+    <span>Data: Kaggle "Flight Prices" (dilwong), Expedia searches April–October 2022.</span>
+    <span>Screenshots from the running app; all figures from the trained model's test run.</span>
+  </div>
+</footer>
+
+<script>
+{
+  const imp = [["Distance",26.0],["Airline",16.0],["Destination",10.8],["Basic economy",10.5],["Origin",10.4],["Trip duration",7.9],["Month",5.6],["Day of week",4.0],["Days before departure",2.4]];
+  const max = imp[0][1];
+  document.getElementById("imp").innerHTML = imp.map(([k,v]) =>
+    `<li><span>${k}</span><span><i style="width:${(v/max*100).toFixed(1)}%"></i></span><em>${v.toFixed(0)}%</em></li>`).join("");
+}
+</script>
+</body>
+</html>
