@@ -1,5 +1,7 @@
 const BASE = import.meta.env.VITE_API_URL ?? "";
 
+type Coverage = { coverage: number; mean_width: number };
+
 export type Level = "0.5" | "0.8" | "0.9";
 
 export interface Meta {
@@ -40,7 +42,7 @@ export interface Metrics {
   mae: number;
   mape: number;
   median_fare: number;
-  intervals: Record<Level, { raw: { coverage: number; mean_width: number }; conformal: { coverage: number; mean_width: number } }>;
+  intervals: Record<Level, { raw: Coverage; conformal: Coverage; adaptive?: Coverage }>; // adaptive: models trained before ACI lack it
   feature_importance: { feature: string; share: number }[];
 }
 

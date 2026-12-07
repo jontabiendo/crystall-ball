@@ -66,6 +66,25 @@ def test_quantiles_sorted_and_intervals_nested(trained, clean):
     assert widths[0.5] < widths[0.8] < widths[0.9]
 
 
+def test_adaptive_calibration_reports_and_serves(trained, clean):
+    b, _ = trained
+    df = F.add_features(clean.lazy()).collect()[12_000:]
+    X, y = F.to_model_frame(df, b.categories), df["fare"].to_numpy()
+    day = np.arange(len(df)) // 500  # 16 pseudo-days of 500 fares; test from day 8
+    static = dict(b.offsets)
+    per_row = Q.adaptive_calibrate(b, X, y, day, start=8, window=3)
+    try:
+        test = day >= 8
+        m = Q.evaluate(b, X[test], y[test], {"conformal": static, "adaptive": {lv: o[test] for lv, o in per_row.items()}})
+        for lv in ("0.5", "0.8", "0.9"):
+            assert set(m["intervals"][lv]) == {"raw", "conformal", "adaptive"}
+            assert abs(m["intervals"][lv]["adaptive"]["coverage"] - float(lv)) < 0.05
+        assert b.meta["calibration"]["method"] == "aci"
+        assert b.offsets != static  # served offsets now come from the end of the walk
+    finally:
+        b.offsets = static  # the bundle fixture is shared with the API test
+
+
 def test_api_curve(trained, monkeypatch):
     _, out = trained
     import api.main as m

@@ -137,3 +137,4 @@ footer { font-size: 12px; color: var(--text-secondary); text-align: center; }
   h1 .subtitle { display: block; margin: 4px 0 0; }
   .card-head { flex-wrap: wrap; }
 }
+td.muted { color: var(--text-secondary); }

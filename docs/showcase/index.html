@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Crystal Ball Showcase</title>
-<meta name="claude:search" content="A project showcase for Crystal Ball, a web app that forecasts flight fares for every booking day with calibrated likely ranges. It walks through how to use the site with screenshots, the data pipeline and tech stack, model accuracy, and engineering highlights. Laid out like an illustrated case study with a blue title band, a route-map style pipeline, and annotated app screenshots.">
+<meta name="claude:search" content="A project showcase for Crystal Ball, a web app that forecasts flight fares for every booking day with calibrated likely ranges. It walks through how to use the site with screenshots, the data pipeline and tech stack, model accuracy with a week-by-week calibration chart, an annotated walkthrough of the training and calibration code with copyable excerpts, the test suite, and engineering highlights. Laid out like an illustrated case study with a blue title band, a route-map style pipeline, and annotated app screenshots.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
 <style>
@@ -79,7 +79,8 @@ th,td{text-align:left;padding:12px 16px;border-bottom:1px solid var(--line);vert
 tr:last-child td{border-bottom:0}
 th{font-size:13px;color:var(--muted);font-weight:600}
 td:first-child{font-weight:600;white-space:nowrap}
-td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+td.num{white-space:nowrap}
 .acc{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px 40px;align-items:start}
 .acc p{color:var(--muted);margin-top:12px}
 .acc .callout{border-left:4px solid var(--coral);padding:4px 0 4px 16px;color:var(--ink);margin-top:18px}
@@ -96,10 +97,57 @@ td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-n
 .road li{padding:12px 0;border-top:1px solid var(--line)}
 .road b{display:block}
 .road span{color:var(--muted);font-size:15px}
+.split{margin:0 0 44px}
+.split .bar{display:flex;height:22px;border-radius:6px;overflow:hidden;gap:3px}
+.split .bar i,.legend i{display:block}
+.tr{background:var(--blue)}
+.ca{background:var(--band2)}
+.te{background:var(--coral) repeating-linear-gradient(90deg,transparent 0 calc(100%/26 - 1px),rgba(255,255,255,.55) 0 calc(100%/26))}
+:root[data-theme=dark] .ca{background:#6f8fc4}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .ca{background:#6f8fc4}}
+.legend{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 24px}
+.legend li{display:grid;grid-template-columns:14px minmax(0,1fr);gap:2px 10px;align-items:baseline}
+.legend li i{width:14px;height:14px;border-radius:3px;align-self:center}
+.legend li .te{background:var(--coral)}
+.legend span{grid-column:2;font-size:14px;color:var(--muted)}
+.code-step{align-items:start}
+.code{border-radius:12px;overflow:hidden;background:#0c1a33;border:1px solid var(--line)}
+.codebar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 8px 6px 16px;background:#132544;color:#a9bddb;font-size:13px}
+.codebar span{overflow-wrap:anywhere}
+.copy{min-height:36px;padding:0 14px;border-radius:8px;border:1px solid #33507f;background:transparent;color:#e6eefb;font:600 13px Inter,sans-serif;cursor:pointer}
+.copy:hover{border-color:#7fb0f0}
+.copy:focus-visible{outline:3px solid #7fb0f0;outline-offset:2px}
+.code pre{margin:0;padding:16px;overflow-x:auto;color:#e6eefb;font:13.5px/1.6 ui-monospace,"SF Mono",Menlo,Consolas,monospace;tab-size:4}
+.code .k{color:#7fb7ff}
+.code .s{color:#ffc58f}
+.code .c{color:#8a9bb8}
+.tests{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.6fr);gap:20px 40px;margin-top:56px;align-items:start}
+.testtable{margin-top:24px}
+.tests > div > p{color:var(--muted);margin:8px 0 18px}
+.testtable td:first-child{font-weight:500;color:var(--muted)}
+.testtable td:nth-child(2){font-weight:600}
+.testtable table{font-size:14px}
+.drift{margin-top:14px}
+.drift .key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--muted);margin-bottom:10px}
+.drift .key i,.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.fx{background:var(--muted)}
+.ad{background:var(--blue)}
+.drift .key i.tgk{width:0;height:14px;border-radius:0;border-left:2px dashed var(--coral);margin-right:8px}
+.wk{display:grid;grid-template-columns:5.5em minmax(0,1fr) 7.5em;gap:12px;align-items:center;font-size:14px;height:34px;white-space:nowrap}
+.wk .vals{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--muted)}
+.wk .vals b{color:var(--ink)}
+.track{position:relative;height:100%;border-left:1px solid var(--line);border-right:1px solid var(--line)}
+.track::after{content:"";position:absolute;left:var(--t);top:0;bottom:0;border-left:2px dashed var(--coral)}
+.track .ln{position:absolute;top:50%;height:2px;background:var(--line);transform:translateY(-50%)}
+.track .dot{position:absolute;top:50%;margin:0;transform:translate(-50%,-50%);z-index:1}
+.axis{display:grid;grid-template-columns:5.5em minmax(0,1fr) 7.5em;gap:12px;font-size:13px;color:var(--muted)}
+.ticks{position:relative;height:20px}
+.ticks span{position:absolute;transform:translateX(-50%);top:2px;white-space:nowrap}
+.ticks span.tg{color:var(--coral);font-weight:600}
 footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px}
 footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
-@media(max-width:900px){.top,.intro,.step,.acc,.views{grid-template-columns:minmax(0,1fr)}.grid3{grid-template-columns:minmax(0,1fr)}.route{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:28px}.route::before{display:none}.stop{padding-top:40px}}
-@media(max-width:600px){.pair,.duo,.road{grid-template-columns:minmax(0,1fr)}.route{grid-template-columns:minmax(0,1fr)}.hero{background:var(--band)}.hero .shot{border-color:rgba(255,255,255,.2)}table{font-size:13px}th,td{padding:8px 10px}.bars li{grid-template-columns:7.5em minmax(0,1fr) 2.6em}}
+@media(max-width:900px){.tests,.top,.intro,.step,.acc,.views{grid-template-columns:minmax(0,1fr)}.grid3{grid-template-columns:minmax(0,1fr)}.route{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:28px}.route::before{display:none}.stop{padding-top:40px}}
+@media(max-width:600px){.pair,.duo,.road{grid-template-columns:minmax(0,1fr)}.route{grid-template-columns:minmax(0,1fr)}.hero{background:var(--band)}.hero .shot{border-color:rgba(255,255,255,.2)}table{font-size:13px}th,td{padding:8px 10px}.bars li{grid-template-columns:7.5em minmax(0,1fr) 2.6em}.legend{grid-template-columns:minmax(0,1fr)}.wk,.axis{grid-template-columns:5.1em minmax(0,1fr) 6.4em;gap:8px;font-size:13px}.code pre{font-size:13px;padding:12px}#accuracy th,#accuracy td{padding:8px 6px}.stack thead{display:none}.stack tr{display:grid;padding:10px 0;border-bottom:1px solid var(--line)}.stack td{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:10px;border:0;padding:3px 12px}.stack td::before{content:attr(data-l);color:var(--muted);font-weight:500}.testtable td:first-child,.testtable td:nth-child(2){white-space:normal}}
 @media(prefers-reduced-motion:no-preference){.shot img{animation:rise .7s ease-out both}@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}}
 </style>
 </head>
@@ -129,7 +177,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betw
 </header>
 
 <nav class="scroll" aria-label="Sections">
-  <a href="#use">How to use it</a><a href="#findings">What it reveals</a><a href="#how">How it works</a><a href="#stack">Tech stack</a><a href="#accuracy">Accuracy</a><a href="#engineering">Engineering</a><a href="#next">Roadmap</a>
+  <a href="#use">How to use it</a><a href="#findings">What it reveals</a><a href="#how">How it works</a><a href="#stack">Tech stack</a><a href="#accuracy">Accuracy</a><a href="#code">The code</a><a href="#engineering">Engineering</a><a href="#next">Roadmap</a>
 </nav>
 
 <main>
@@ -193,7 +241,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betw
     <div class="route" role="list">
       <div class="stop" role="listitem"><h3>Ingest</h3><div class="t">Polars, streamed</div><p>82.1M raw rows read lazily, parsed and filtered to coach-only, written to Parquet. 31 GB becomes 414 MB in 23 s with 2.7 GB of memory.</p></div>
       <div class="stop" role="listitem"><h3>Prepare</h3><div class="t">Sample and split by time</div><p>Hash-sampled to 2M rows without loading the file. Train on earlier searches, calibrate and test on later ones, as it would be used.</p></div>
-      <div class="stop key" role="listitem"><h3>Model</h3><div class="t">7 quantile models + conformal</div><p>LightGBM predicts the 5th to 95th percentiles. Conformal calibration widens each range just enough to hit its stated coverage.</p></div>
+      <div class="stop key" role="listitem"><h3>Model</h3><div class="t">7 quantile models + adaptive conformal</div><p>LightGBM predicts the 5th to 95th percentiles. Conformal calibration widens each range to hit its stated coverage, recalibrated daily as fares drift.</p></div>
       <div class="stop" role="listitem"><h3>Serve</h3><div class="t">FastAPI → React + Plotly</div><p>The API builds 60 booking-day rows per request and returns every confidence level at once; the UI draws the band.</p></div>
     </div>
     <p class="zone">Offline: ingest, prepare, model (run by <code>make train</code> or the Docker pipeline service). Online: serve.</p>
@@ -212,11 +260,11 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betw
         <tbody>
           <tr><td>Data processing</td><td>Polars, Parquet, PyArrow</td><td>Lazy, multi-threaded streaming over 80M+ rows on a laptop; columnar storage 75× smaller than CSV</td></tr>
           <tr><td>Modelling</td><td>LightGBM, scikit-learn, NumPy, pandas</td><td>Gradient boosting is the strongest choice for tabular data; quantile objective gives the ranges</td></tr>
-          <tr><td>Uncertainty</td><td>Conformalized quantile regression</td><td>Distribution-free method that corrects ranges using a held-out calibration window</td></tr>
+          <tr><td>Uncertainty</td><td>Conformalized quantile regression, Adaptive Conformal Inference</td><td>Distribution-free ranges, re-tuned daily from the last week of fares so coverage holds as the season changes</td></tr>
           <tr><td>API</td><td>FastAPI, Pydantic, Uvicorn</td><td>Typed request validation and interactive docs generated from the code</td></tr>
           <tr><td>Front end</td><td>React 19, TypeScript, Vite, Plotly.js</td><td>Interactive band chart with crosshair tooltips; light and dark themes; phone layout</td></tr>
           <tr><td>Infrastructure</td><td>Docker Compose, nginx, Make</td><td>API, web and pipeline as services; nginx serves the build and proxies the API</td></tr>
-          <tr><td>Quality</td><td>pytest, tsc</td><td>End-to-end test from raw CSV to API response; strict TypeScript</td></tr>
+          <tr><td>Quality</td><td>pytest, tsc, GitHub Actions</td><td>16 tests from calibration maths to API response; CI runs them and the production build on every push</td></tr>
         </tbody>
       </table>
     </div>
@@ -227,25 +275,180 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betw
   <div class="wrap acc">
     <div>
       <h2>Measured on searches the model never saw</h2>
-      <p>The test set is the last 15% of search dates: 304,853 fares. The model is off by $71 on a typical fare (23% of the $268 median), against $38 on the cleaner simulated data the pipeline was built with.</p>
+      <p>The test set is the last 15% of search dates: 304,853 fares. The model is off by $71 on a typical fare (23% of the $268 median), against $38 on the cleaner simulated data the pipeline was built with. Every range now holds its stated share of fares.</p>
       <div class="tablewrap" style="margin-top:18px">
         <table>
-          <thead><tr><th>Stated range</th><th class="num">Fares inside</th><th class="num">Before calibration</th><th class="num">Avg. width</th></tr></thead>
+          <thead><tr><th>Range</th><th class="num">Fares inside</th><th class="num">Fixed calib.</th><th class="num">Uncalib.</th><th class="num">Avg. width</th></tr></thead>
           <tbody>
-            <tr><td>50%</td><td class="num">46.2%</td><td class="num">42.9%</td><td class="num">$95</td></tr>
-            <tr><td>80%</td><td class="num">77.1%</td><td class="num">74.7%</td><td class="num">$189</td></tr>
-            <tr><td>90%</td><td class="num">87.4%</td><td class="num">85.9%</td><td class="num">$243</td></tr>
+            <tr><td>50%</td><td class="num"><b>49.8%</b></td><td class="num">46.2%</td><td class="num">42.9%</td><td class="num">$103</td></tr>
+            <tr><td>80%</td><td class="num"><b>80.0%</b></td><td class="num">77.1%</td><td class="num">74.7%</td><td class="num">$200</td></tr>
+            <tr><td>90%</td><td class="num"><b>90.0%</b></td><td class="num">87.4%</td><td class="num">85.9%</td><td class="num">$260</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="callout">Ranges land about 3 points short of target. Test searches run into the November holidays, which the earlier calibration window didn't see. The app reports this shortfall instead of hiding it, and adaptive calibration is first on the roadmap.</p>
+      <h3 style="margin-top:28px">A fixed calibration slips every week; daily recalibration holds</h3>
+      <div class="drift" role="img" aria-label="Share of test fares inside the 80% range by week. Fixed calibration: 78.0, 77.5, 77.0, 75.4 percent. Adaptive: 78.7, 80.9, 80.5, 79.9 percent.">
+        <div class="key"><span><i class="fx"></i>Fixed calibration</span><span><i class="ad"></i>Adaptive (ACI)</span><span><i class="tgk"></i>80% target</span></div>
+        <div id="drift"></div>
+        <div class="axis"><span></span><span class="ticks" id="ticks"></span><span></span></div>
+      </div>
+      <p class="callout">Test searches run toward the November holidays, unlike anything in the calibration window. With one fixed widening, the 80% range held 78% of fares in the first test week and 75% by October. Recalibrating each day from the previous week keeps it at 80%, for ranges 6–8% wider.</p>
     </div>
     <div>
-      <div class="frame"><img src="img/accuracy.png" width="2080" height="646" alt="The app's accuracy panel showing typical error, range coverage and feature importance" loading="lazy"></div>
+      <div class="frame"><img src="img/accuracy.png" width="2080" height="760" alt="The app's accuracy panel: typical error, range coverage with adaptive and fixed calibration, and feature importance" loading="lazy"></div>
       <p class="cap">The same figures appear in the app itself.</p>
       <h3 style="margin-top:24px">What drives the price</h3>
       <ul class="bars" id="imp"></ul>
       <p class="cap">Share of the median model's gain. Route and airline dominate; booking lead time matters per route rather than globally.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="code">
+  <div class="wrap">
+    <div class="intro">
+      <h2>How the models are built and tested</h2>
+      <p>Training is one command, <code>make train</code>, and five pieces of code. Each excerpt below comes from the repository, shortened to the lines that do the work.</p>
+    </div>
+    <div class="split" aria-label="How the 2M sampled fares are split by search date">
+      <div class="bar"><i class="tr" style="flex:121"></i><i class="ca" style="flex:26"></i><i class="te" style="flex:26"></i></div>
+      <ul class="legend">
+        <li><i class="tr"></i><b>Train</b><span>Apr 16 – Aug 14 · 1.40M fares · fits the seven models</span></li>
+        <li><i class="ca"></i><b>Calibrate</b><span>Aug 15 – Sep 9 · 0.30M fares · sets the fixed widening</span></li>
+        <li><i class="te"></i><b>Test</b><span>Sep 10 – Oct 5 · 0.30M fares · 26 days, each recalibrated from the 7 before it</span></li>
+      </ul>
+    </div>
+    <div class="steps">
+      <div class="step code-step">
+        <div><span class="n">1</span><h3>Sample and split by time</h3>
+          <p>Hash the whole row and keep a fixed share of buckets: a reproducible 2M-row sample, taken while streaming, so 82M rows never sit in memory.</p>
+          <ul><li>The split is by <em>search date</em>, never random. A random split would let the model learn from the same week it is tested on.</li><li>The cut points come from the data (70th and 85th percentile of search dates), so the same code splits synthetic and real data.</li></ul></div>
+        <div class="code"><div class="codebar"><span>pipeline/__main__.py</span><button type="button" class="copy">Copy</button></div><pre><code><span class="c"># Hash-based sampling stays lazy, so 80M rows never load at once.</span>
+keep = int(10_000 * max_rows / total)
+lf = lf.filter(pl.struct(pl.all()).hash(seed=42) % 10_000 &lt; keep)
+
+<span class="c"># Time-based split on search date: train on the past,</span>
+<span class="c"># calibrate and test on the future.</span>
+cut_cal, cut_test = df.select(
+    pl.col(<span class="s">"search_date"</span>).quantile(0.70, <span class="s">"nearest"</span>),
+    pl.col(<span class="s">"search_date"</span>).quantile(0.85, <span class="s">"nearest"</span>),
+).row(0)
+train = df.filter(pl.col(<span class="s">"search_date"</span>) &lt; cut_cal)
+cal   = df.filter((pl.col(<span class="s">"search_date"</span>) &gt;= cut_cal)
+                  &amp; (pl.col(<span class="s">"search_date"</span>) &lt; cut_test))
+test  = df.filter(pl.col(<span class="s">"search_date"</span>) &gt;= cut_test)</code></pre></div>
+      </div>
+      <div class="step code-step">
+        <div><span class="n">2</span><h3>Fit seven quantile models</h3>
+          <p>One LightGBM model per percentile, each trained with the pinball loss for its quantile. Together they describe the whole spread of likely fares, not just one number.</p>
+          <ul><li>Separately trained models can disagree, so predictions are sorted per row. The 10th percentile can never sit above the 90th.</li><li>Categorical features (airports, airline) are pinned to the training levels so the API builds identical columns.</li></ul></div>
+        <div class="code"><div class="codebar"><span>crystalball/modeling/quantile.py</span><button type="button" class="copy">Copy</button></div><pre><code>QUANTILES = [0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95]
+
+<span class="k">def</span> fit(X, y, categories, params=None):
+    params = {**DEFAULT_PARAMS, **(params or {})}
+    models = {}
+    <span class="k">for</span> q <span class="k">in</span> QUANTILES:
+        m = lgb.LGBMRegressor(objective=<span class="s">"quantile"</span>, alpha=q, **params)
+        m.fit(X, y)
+        models[q] = m
+    <span class="k">return</span> QuantileBundle(models=models, categories=categories, ...)
+
+<span class="k">def</span> predict_quantiles(self, X):
+    preds = np.column_stack([self.models[q].predict(X[self.features])
+                             <span class="k">for</span> q <span class="k">in</span> QUANTILES])
+    <span class="k">return</span> np.sort(preds, axis=1)  <span class="c"># quantiles never cross</span></code></pre></div>
+      </div>
+      <div class="step code-step">
+        <div><span class="n">3</span><h3>Calibrate the ranges</h3>
+          <p>Raw quantile models are usually overconfident: their 80% range held only 74.7% of test fares. Conformal calibration scores how far each held-out fare falls outside its range and widens every range by the right quantile of those scores.</p>
+          <ul><li>The (n+1)/n correction is what makes the coverage guarantee hold in finite samples.</li><li>The widening is in dollars and is the same for every route; the quantile models already scale the base range per route.</li></ul></div>
+        <div class="code"><div class="codebar"><span>crystalball/modeling/quantile.py</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">def</span> conformity_scores(bundle, qpred, y):
+    <span class="c"># How far each fare falls outside its raw range (negative = inside).</span>
+    <span class="k">return</span> {lv: np.maximum(lo - y, y - hi)
+            <span class="k">for</span> lv, (lo, hi) <span class="k">in</span> bundle.intervals(qpred, conformal=False).items()}
+
+<span class="k">def</span> conformal_quantile(scores, level):
+    n = len(scores)
+    k = np.clip(np.ceil((n + 1) * level) / n, 0.0, 1.0)  <span class="c"># finite-sample correction</span>
+    <span class="k">return</span> float(np.quantile(scores, k, method=<span class="s">"higher"</span>))
+
+<span class="k">def</span> calibrate(bundle, X_cal, y_cal):
+    <span class="k">for</span> level, scores <span class="k">in</span> conformity_scores(bundle, bundle.predict_quantiles(X_cal), y_cal).items():
+        bundle.offsets[level] = conformal_quantile(scores, level)</code></pre></div>
+      </div>
+      <div class="step code-step">
+        <div><span class="n">4</span><h3>Keep calibrating as fares drift</h3>
+          <p>A one-off calibration assumes the future looks like the calibration window. Adaptive Conformal Inference walks forward one search day at a time, recalibrating from the previous seven days and nudging its target level after each day's misses.</p>
+          <ul><li>Each day uses only fares quoted before it: a test tampers with one day's data and checks nothing up to that day changes.</li><li>With <code>--gamma 0</code> it is a plain rolling window; γ=0.05 adds the feedback that closed the last half-point gap.</li><li>The API serves the widening from the end of the walk, tuned to the most recent week.</li></ul></div>
+        <div class="code"><div class="codebar"><span>crystalball/modeling/quantile.py</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">def</span> adaptive_offsets(scores, day, level, *, start, window=7, gamma=0.05):
+    a = level
+    <span class="k">for</span> d <span class="k">in</span> np.unique(day[day &gt;= start]):
+        past = scores[(day &gt;= d - window) &amp; (day &lt; d)]  <span class="c"># only fares already seen</span>
+        off = conformal_quantile(past, a)
+        row_offsets[day == d] = off
+        miss = np.mean(scores[day == d] &gt; off)
+        a = np.clip(a + gamma * (miss - (1 - level)), 0, 1)  <span class="c"># too many misses: widen</span>
+    last = day.max()
+    final = conformal_quantile(scores[day &gt; last - window], a)  <span class="c"># what gets served</span>
+    <span class="k">return</span> AdaptiveResult(row_offsets, final, a, path)</code></pre></div>
+      </div>
+      <div class="step code-step">
+        <div><span class="n">5</span><h3>Measure on the future</h3>
+          <p>Every variant is scored on the same 304,853 test fares: raw ranges, fixed calibration and adaptive. The results land in <code>metrics.json</code>, which the app's accuracy panel reads directly.</p>
+          <ul><li>Coverage and average width are reported together. Hitting 80% is easy with ranges wide enough to be useless; the width shows the price paid.</li><li>Feature importance from the median model is saved alongside.</li></ul></div>
+        <div class="code"><div class="codebar"><span>pipeline/__main__.py</span><button type="button" class="copy">Copy</button></div><pre><code>metrics = Q.evaluate(bundle, X(test), y(test), {
+    <span class="s">"conformal"</span>: static,                                  <span class="c"># fixed widening</span>
+    <span class="s">"adaptive"</span>: {lv: off[in_test] <span class="k">for</span> lv, off <span class="k">in</span> per_row.items()},
+})
+
+<span class="c"># inside evaluate(): one coverage figure per variant and level</span>
+<span class="k">for</span> key, offsets <span class="k">in</span> variants.items():
+    <span class="k">for</span> level, (lo, hi) <span class="k">in</span> bundle.intervals(qpred, offsets=offsets).items():
+        entry[key] = {<span class="s">"coverage"</span>: np.mean((y &gt;= lo) &amp; (y &lt;= hi)),
+                      <span class="s">"mean_width"</span>: np.mean(hi - lo)}</code></pre></div>
+      </div>
+    </div>
+
+    <div class="tests">
+      <div>
+        <h3>Sixteen tests pin the behaviour down</h3>
+        <p>The calibration tests run on controlled streams of scores, so each one proves a single property in milliseconds without training a model. The end-to-end tests generate synthetic fares in the Kaggle schema and go through ingest, training, calibration and the live API. GitHub Actions runs all of them, plus the TypeScript build, on every push.</p>
+      </div>
+      <div class="code"><div class="codebar"><span>tests/test_calibration.py</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">def</span> drifting_scores(days=60, per_day=2_000, drift=0.02, seed=0):
+    rng = np.random.default_rng(seed)
+    day = np.repeat(np.arange(days), per_day)
+    <span class="k">return</span> rng.normal(size=len(day)) + drift * day, day
+
+@pytest.mark.parametrize(<span class="s">"level"</span>, [0.5, 0.8, 0.9])
+<span class="k">def</span> test_aci_holds_coverage_under_drift_where_static_fails(level):
+    scores, day = drifting_scores()
+    cal, test = day &lt; 20, day &gt;= 20
+    static = coverage(scores[test], Q.conformal_quantile(scores[cal], level))
+    r = Q.adaptive_offsets(scores, day, level, start=20, window=7, gamma=0.05)
+    adaptive = coverage(scores[test], r.row_offsets[test])
+    <span class="c"># drift breaks the fixed widening...</span>
+    <span class="k">assert</span> static &lt; level - 0.04
+    <span class="c"># ...and ACI recovers it</span>
+    <span class="k">assert</span> adaptive == pytest.approx(level, abs=0.015)</code></pre></div>
+    </div>
+    <div class="tablewrap testtable">
+        <table class="stack">
+          <thead><tr><th>File</th><th>Test</th><th>What it proves</th></tr></thead>
+          <tbody>
+            <tr><td>calibration</td><td>conformal_quantile covers exchangeable data ×3</td><td>On independent data the widening covers 50, 80 and 90% of new scores to within 1.5 points.</td></tr>
+            <tr><td>calibration</td><td>conformal_quantile rejects empty input</td><td>No calibration data is an error, never a silent zero widening.</td></tr>
+            <tr><td>calibration</td><td>ACI holds coverage under drift where static fails ×3</td><td>Scores creep upward daily. Fixed calibration falls 15–22 points short; ACI lands within 1.5 points of every target.</td></tr>
+            <tr><td>calibration</td><td>ACI only uses the past</td><td>Tampering with day 15 changes no offset up to and including day 15, and does change later ones.</td></tr>
+            <tr><td>calibration</td><td>gamma 0 is a rolling window</td><td>With no feedback, each day's offset equals a plain conformal quantile of the previous five days.</td></tr>
+            <tr><td>calibration</td><td>ACI skips days with no recent history</td><td>A gap longer than the window leaves the day uncalibrated instead of reusing stale data.</td></tr>
+            <tr><td>end to end</td><td>ingest schema</td><td>Raw CSV to Parquet: lead times within 0–60 days, durations parsed, nonstop flags present.</td></tr>
+            <tr><td>end to end</td><td>ISO duration parsing</td><td>PT2H29M, PT45M, P1DT3H and PT5H become 149, 45, 1620 and 300 minutes.</td></tr>
+            <tr><td>end to end</td><td>only all-coach itineraries kept</td><td>Mixed-cabin and premium itineraries are dropped at ingest.</td></tr>
+            <tr><td>end to end</td><td>quantiles sorted, intervals nested</td><td>On a model trained from synthetic data, quantiles never cross and 50% ⊂ 80% ⊂ 90% ranges.</td></tr>
+            <tr><td>end to end</td><td>adaptive calibration reports and serves</td><td>Metrics carry raw, fixed and adaptive coverage, and the served offsets come from the end of the walk.</td></tr>
+            <tr><td>end to end</td><td>API curve</td><td>The real FastAPI app returns 30 booking days with the median inside its 90% range, and 404 for unknown routes.</td></tr>
+          </tbody>
+        </table>
     </div>
   </div>
 </section>
@@ -276,9 +479,9 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betw
   <div class="wrap">
     <h2>What's next</h2>
     <ul class="road">
-      <li><b>Adaptive conformal calibration</b><span>Weight recent data so ranges keep their coverage as seasons change.</span></li>
       <li><b>Buy now or wait</b><span>A classifier for the chance a fare drops by more than $X within N days.</span></li>
       <li><b>Cabin class as a feature</b><span>Bring premium, business and first back with their own curves.</span></li>
+      <li><b>Fan chart</b><span>Draw all three confidence levels at once, nested, instead of one band at a time.</span></li>
       <li><b>Deploy</b><span>Web on Vercel or GitHub Pages, API on Fly.io or Render, data in Cloudflare R2.</span></li>
     </ul>
   </div>
@@ -298,6 +501,27 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betw
   const max = imp[0][1];
   document.getElementById("imp").innerHTML = imp.map(([k,v]) =>
     `<li><span>${k}</span><span><i style="width:${(v/max*100).toFixed(1)}%"></i></span><em>${v.toFixed(0)}%</em></li>`).join("");
+
+  const weeks = [["Sep 10–16",78.0,78.7],["Sep 17–23",77.5,80.9],["Sep 24–30",77.0,80.5],["Oct 1–5",75.4,79.9]];
+  const lo = 74, hi = 82, x = v => ((v - lo) / (hi - lo) * 100).toFixed(2) + "%";
+  document.getElementById("drift").innerHTML = weeks.map(([w, f, a]) =>
+    `<div class="wk"><span>${w}</span><span class="track" style="--t:${x(80)}"><i class="ln" style="left:${x(Math.min(f,a))};width:calc(${x(Math.max(f,a))} - ${x(Math.min(f,a))})"></i><i class="dot fx" style="left:${x(f)}"></i><i class="dot ad" style="left:${x(a)}"></i></span><span class="vals">${f.toFixed(1)} → <b>${a.toFixed(1)}%</b></span></div>`).join("");
+  document.getElementById("ticks").innerHTML = [74,76,78,80,82].map(v =>
+    `<span class="${v === 80 ? "tg" : ""}" style="left:${x(v)}">${v}%</span>`).join("");
+
+  for (const t of document.querySelectorAll("table.stack")) {
+    const heads = [...t.tHead.rows[0].cells].map(c => c.textContent);
+    for (const r of t.tBodies[0].rows) [...r.cells].forEach((c, i) => c.dataset.l = heads[i]);
+  }
+
+  for (const b of document.querySelectorAll(".copy")) {
+    b.addEventListener("click", async () => {
+      const text = b.closest(".code").querySelector("code").textContent;
+      try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; }
+      catch { b.textContent = "Select and copy"; }
+      setTimeout(() => { b.textContent = "Copy"; }, 1800);
+    });
+  }
 }
 </script>
 </body>

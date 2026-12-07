@@ -5,6 +5,12 @@ One LightGBM model per quantile. Intervals are then *conformalized*
 actual prices fall outside each raw interval and widen it by the
 appropriate quantile of those errors, so that an "80% range" really
 contains ~80% of future prices.
+
+Split conformal assumes the future looks like the calibration window. Fares
+drift with the season, so `adaptive_offsets` also runs Adaptive Conformal
+Inference (Gibbs & Candes, 2021) day by day: each day's widening comes from a
+trailing window of recent days, and the quantile level is nudged up after a day
+with too many misses and down after a day with too few.
 """
 
 from __future__ import annotations
@@ -47,11 +53,15 @@ class QuantileBundle:
         preds = np.column_stack([self.models[q].predict(X[self.features]) for q in QUANTILES])
         return np.sort(preds, axis=1)
 
-    def intervals(self, qpred: np.ndarray, conformal: bool = True) -> dict[float, tuple[np.ndarray, np.ndarray]]:
+    def intervals(
+        self, qpred: np.ndarray, conformal: bool = True, offsets: dict[float, float | np.ndarray] | None = None
+    ) -> dict[float, tuple[np.ndarray, np.ndarray]]:
+        """Ranges per coverage level. `offsets` overrides the stored widening (scalar or per row)."""
+        offsets = offsets if offsets is not None else (self.offsets if conformal else {})
         out = {}
         for level, (lo_q, hi_q) in LEVELS.items():
             lo, hi = qpred[:, QUANTILES.index(lo_q)], qpred[:, QUANTILES.index(hi_q)]
-            off = self.offsets.get(level, 0.0) if conformal else 0.0
+            off = offsets.get(level, 0.0)
             out[level] = (np.maximum(lo - off, 0.0), hi + off)
         return out
 
@@ -82,18 +92,91 @@ def fit(X: pd.DataFrame, y: np.ndarray, categories: dict[str, list[str]], params
     )
 
 
+def conformity_scores(bundle: QuantileBundle, qpred: np.ndarray, y: np.ndarray) -> dict[float, np.ndarray]:
+    """How far each fare falls outside its raw range (negative = inside). A range widened
+    by `off` on both sides contains the fare exactly when score <= off."""
+    return {lv: np.maximum(lo - y, y - hi) for lv, (lo, hi) in bundle.intervals(qpred, conformal=False).items()}
+
+
+def conformal_quantile(scores: np.ndarray, level: float) -> float:
+    """The widening that covers `level` of future scores, with the (n+1)/n finite-sample correction."""
+    n = len(scores)
+    if n == 0:
+        raise ValueError("no calibration scores")
+    k = float(np.clip(np.ceil((n + 1) * level) / n, 0.0, 1.0))
+    return float(np.quantile(scores, k, method="higher"))
+
+
 def calibrate(bundle: QuantileBundle, X_cal: pd.DataFrame, y_cal: np.ndarray) -> None:
-    """Conformalized quantile regression: set per-level widening offsets."""
-    qpred = bundle.predict_quantiles(X_cal)
-    raw = bundle.intervals(qpred, conformal=False)
-    n = len(y_cal)
-    for level, (lo, hi) in raw.items():
-        scores = np.maximum(lo - y_cal, y_cal - hi)
-        k = min(np.ceil((n + 1) * level) / n, 1.0)
-        bundle.offsets[level] = float(np.quantile(scores, k, method="higher"))
+    """Split conformalized quantile regression: one fixed widening per level."""
+    for level, scores in conformity_scores(bundle, bundle.predict_quantiles(X_cal), y_cal).items():
+        bundle.offsets[level] = conformal_quantile(scores, level)
 
 
-def evaluate(bundle: QuantileBundle, X: pd.DataFrame, y: np.ndarray) -> dict:
+@dataclass
+class AdaptiveResult:
+    row_offsets: np.ndarray  # widening applied to each row on an evaluated day (NaN elsewhere)
+    final_offset: float  # widening for the day after the last one seen: what gets served
+    final_level: float  # the quantile level ACI has drifted to
+    level_path: list[float]  # level used on each evaluated day, in order
+
+
+def adaptive_offsets(
+    scores: np.ndarray, day: np.ndarray, level: float, *, start: int, window: int = 7, gamma: float = 0.05
+) -> AdaptiveResult:
+    """Adaptive Conformal Inference over daily batches.
+
+    Rows are fares searched on integer `day`. For each day d >= start, the widening is the
+    conformal quantile, at the current level, of the scores from days [d - window, d): only
+    fares already seen by then. After day d its misses are counted and the level moves
+    by gamma * (miss rate - (1 - level)), so a day of too many misses widens tomorrow's ranges.
+    """
+    row_offsets = np.full(len(scores), np.nan)
+    a = level
+    path = []
+    for d in np.unique(day[day >= start]):
+        past = scores[(day >= d - window) & (day < d)]
+        today = day == d
+        if len(past) == 0:  # gap longer than the window: nothing recent to learn from
+            continue
+        off = conformal_quantile(past, a)
+        row_offsets[today] = off
+        path.append(a)
+        miss = float(np.mean(scores[today] > off))
+        a = float(np.clip(a + gamma * (miss - (1 - level)), 0.0, 1.0))
+    last = day.max()
+    final = conformal_quantile(scores[(day > last - window) & (day <= last)], a)
+    return AdaptiveResult(row_offsets, final, a, path)
+
+
+def adaptive_calibrate(
+    bundle: QuantileBundle,
+    X: pd.DataFrame,
+    y: np.ndarray,
+    day: np.ndarray,
+    *,
+    start: int,
+    window: int = 7,
+    gamma: float = 0.05,
+) -> dict[float, np.ndarray]:
+    """Run ACI per level over rows from day `start` on, warm-started by the days before it.
+    Sets the bundle's served offsets to the final state; returns per-row offsets for evaluation."""
+    scores = conformity_scores(bundle, bundle.predict_quantiles(X), y)
+    per_row, state = {}, {}
+    for level, s in scores.items():
+        r = adaptive_offsets(s, day, level, start=start, window=window, gamma=gamma)
+        per_row[level] = r.row_offsets
+        bundle.offsets[level] = r.final_offset
+        state[str(level)] = {"final_level": r.final_level, "final_offset": r.final_offset}
+    bundle.meta["calibration"] = {"method": "aci", "window_days": window, "gamma": gamma, "levels": state}
+    return per_row
+
+
+def evaluate(
+    bundle: QuantileBundle, X: pd.DataFrame, y: np.ndarray, variants: dict[str, dict] | None = None
+) -> dict:
+    """Error and range coverage on test rows. Coverage is reported for the raw ranges and for
+    each named set of offsets in `variants` (default: {"conformal": the bundle's offsets})."""
     qpred = bundle.predict_quantiles(X)
     med = bundle.median(qpred)
     metrics = {
@@ -103,10 +186,10 @@ def evaluate(bundle: QuantileBundle, X: pd.DataFrame, y: np.ndarray) -> dict:
         "median_fare": float(np.median(y)),
         "intervals": {},
     }
-    for conformal in (False, True):
-        for level, (lo, hi) in bundle.intervals(qpred, conformal=conformal).items():
+    variants = {"raw": {}, **(variants if variants is not None else {"conformal": bundle.offsets})}
+    for key, offsets in variants.items():
+        for level, (lo, hi) in bundle.intervals(qpred, offsets=offsets).items():
             entry = metrics["intervals"].setdefault(str(level), {})
-            key = "conformal" if conformal else "raw"
             entry[key] = {
                 "coverage": float(np.mean((y >= lo) & (y <= hi))),
                 "mean_width": float(np.mean(hi - lo)),

@@ -29,6 +29,7 @@ function midpoint([a, b]: [string, string]) {
 export default function App() {
   const [meta, setMeta] = useState<Meta | null>(null);
   const [metrics, setMetrics] = useState<Metrics | null>(null);
+  const adaptive = metrics !== null && metrics.intervals["0.8"].adaptive !== undefined;
   const [error, setError] = useState<string | null>(null);
 
   const [origin, setOrigin] = useState("");
@@ -240,17 +241,33 @@ export default function App() {
               </p>
               <h3>Do the ranges hold up?</h3>
               <table>
-                <thead><tr><th>Range</th><th>Actual fares inside</th><th>Avg. width</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th>Range</th><th>Actual fares inside</th><th>Avg. width</th>
+                    {adaptive && <th>With fixed calibration</th>}
+                  </tr>
+                </thead>
                 <tbody>
-                  {LEVELS.map((lv) => (
-                    <tr key={lv}>
-                      <td>{pct(Number(lv))}</td>
-                      <td>{pct(metrics.intervals[lv].conformal.coverage, 1)}</td>
-                      <td>{usd(metrics.intervals[lv].conformal.mean_width)}</td>
-                    </tr>
-                  ))}
+                  {LEVELS.map((lv) => {
+                    const iv = metrics.intervals[lv];
+                    const shown = iv.adaptive ?? iv.conformal;
+                    return (
+                      <tr key={lv}>
+                        <td>{pct(Number(lv))}</td>
+                        <td>{pct(shown.coverage, 1)}</td>
+                        <td>{usd(shown.mean_width)}</td>
+                        {adaptive && <td className="muted">{pct(iv.conformal.coverage, 1)}</td>}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
+              {adaptive && (
+                <p className="assumptions">
+                  Ranges are recalibrated daily on the last week of fares, so they keep up as prices shift with the season.
+                  A one-off calibration falls short as the test period drifts.
+                </p>
+              )}
             </div>
             <div>
               <h3>What drives the price</h3>
@@ -272,7 +289,7 @@ export default function App() {
 
       <footer>
         {meta && <>Data: {meta.source?.label} · model trained {meta.trained_at?.slice(0, 10)} · </>}
-        Quantile LightGBM with conformal calibration
+        Quantile LightGBM with adaptive conformal calibration
       </footer>
     </div>
   );

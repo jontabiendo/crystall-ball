@@ -88,8 +88,21 @@ def cmd_train(a):
     t = time.time()
     bundle = Q.fit(X(train), y(train), categories, params)
     print(f"trained {len(Q.QUANTILES)} quantile models ({time.time() - t:.1f}s)")
+    # Baseline: split conformal, one fixed widening learned on the calibration window.
     Q.calibrate(bundle, X(cal), y(cal))
-    metrics = Q.evaluate(bundle, X(test), y(test))
+    static = dict(bundle.offsets)
+    # Adaptive: walk the test window day by day; each day is calibrated on the previous
+    # `window` days of fares (all already observed) and ACI corrects the level as it goes.
+    # The served offsets are where that walk ends, i.e. tuned to the most recent data.
+    later = pl.concat([cal, test])
+    day = later["search_date"].cast(pl.Date).cast(pl.Int32).to_numpy()
+    start = int(test["search_date"].cast(pl.Date).cast(pl.Int32).min())
+    per_row = Q.adaptive_calibrate(bundle, X(later), y(later), day, start=start, window=a.window, gamma=a.gamma)
+    in_test = day >= start
+    metrics = Q.evaluate(
+        bundle, X(test), y(test),
+        {"conformal": static, "adaptive": {lv: off[in_test] for lv, off in per_row.items()}},
+    )
 
     source = json.loads(SOURCE.read_text()) if SOURCE.exists() else {"label": "unknown", "synthetic": False}
     bundle.meta.update(
@@ -111,7 +124,8 @@ def cmd_train(a):
     for level, d in metrics["intervals"].items():
         print(
             f"  {float(level):.0%} range: coverage raw {d['raw']['coverage']:.1%} -> "
-            f"conformal {d['conformal']['coverage']:.1%}  (avg width ${d['conformal']['mean_width']:.0f})"
+            f"static {d['conformal']['coverage']:.1%} -> adaptive {d['adaptive']['coverage']:.1%}"
+            f"  (avg width ${d['adaptive']['mean_width']:.0f})"
         )
     print(f"saved -> {OUT}  ({time.time() - t0:.1f}s total)")
 
@@ -133,6 +147,8 @@ def main():
     s = sub.add_parser("train", help="train quantile models + conformal calibration")
     s.add_argument("--max-rows", type=int, default=2_000_000)
     s.add_argument("--trees", type=int, default=None, help="override n_estimators (e.g. 50 for a quick run)")
+    s.add_argument("--window", type=int, default=7, help="adaptive calibration: trailing days of fares to calibrate on")
+    s.add_argument("--gamma", type=float, default=0.05, help="adaptive calibration: ACI step size (0 = rolling window only)")
     s.set_defaults(fn=cmd_train)
 
     a = p.parse_args()

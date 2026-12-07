@@ -17,6 +17,11 @@ raw CSV ──ingest──▶ clean Parquet ──train──▶ models/flights/
 - **Conformal calibration (CQR).** A held-out calibration window measures how often real fares fall
   outside each raw range, and each range is widened just enough that an "80% range" contains about
   80% of fares.
+- **Adaptive recalibration (ACI).** Fares drift with the season, so one fixed widening goes stale.
+  Training walks the test period one search day at a time, recalibrating each day on the previous
+  7 days of fares. Adaptive Conformal Inference (Gibbs & Candès, 2021) nudges the target level up
+  after a day with too many misses and down after too few. The app serves the widening from where
+  that walk ends.
 - **Honest evaluation.** The data is split by *search date*: train on the past, then calibrate and
   test on later searches. The UI reports the test error and the coverage actually achieved.
 - **Built for large data.** Ingestion is lazy and streamed with Polars (`sink_parquet`), and training
@@ -64,13 +69,23 @@ distances (Spirit never reports them) are filled with the route's median distanc
 | Coverage | 235 routes, 14 airlines, searches 2022-04-16 → 2022-10-05 (171 days) |
 | Training | 2M-row sample: 1.4M train / 0.3M calibrate / 0.3M test, split by search date |
 | Error (test) | **MAE $71**, 23% (median fare $268) |
-| Range coverage (test) | 50% → 46%, 80% → 77%, 90% → 87% |
+| Range coverage (test, adaptive) | 50% → **49.8%**, 80% → **80.0%**, 90% → **90.0%** |
+| Range coverage (test, fixed calibration) | 50% → 46.2%, 80% → 77.1%, 90% → 87.4% |
+| Avg. range width (adaptive vs fixed) | 50%: $103 vs $95 · 80%: $200 vs $189 · 90%: $260 vs $243 |
 
-The ranges fall about 3 points short of target at every level. The test period (searches in late
-September and October, for flights into the November holidays) differs from the calibration window.
-Split conformal guarantees coverage only when future data looks like the calibration data, and
-under drift like this it undershoots. Time-weighted or adaptive conformal methods are the fix (see
-the roadmap).
+The test period (searches from September 10 into October, for flights into the November holidays)
+drifts away from the calibration window, and coverage under one fixed widening slips week by week
+(80% range: 78.0% in the first test week, 75.4% by October). Split conformal guarantees coverage
+only when future data looks like the calibration data. Recalibrating daily with ACI holds every
+level on target, at the cost of ranges 6–8% wider. Options tried on the same model
+(`--window`, `--gamma` on `pipeline train`):
+
+| Calibration | 50% | 80% | 90% |
+|---|---|---|---|
+| Fixed (split conformal) | 46.2% | 77.1% | 87.4% |
+| Fixed, time-weighted (3-day half-life) | 47.1% | 77.6% | 88.1% |
+| Rolling 7-day window (`--gamma 0`) | 49.2% | 79.3% | 89.5% |
+| Rolling 7-day window + ACI, γ=0.05 (default) | **49.8%** | **80.0%** | **90.0%** |
 
 Not every route follows the textbook booking curve. Boston → SFO nonstop flights in August 2022
 got *cheaper* close to departure in the raw data (median $529 when booked 46–60 days out vs. $330
@@ -81,11 +96,11 @@ in the last week), and the model reproduces that.
 ```
 crystalball/            shared library
   domains/flights/      ingest (CSV→Parquet), features, synthetic generator
-  modeling/quantile.py  quantile LightGBM, conformal calibration, evaluation
+  modeling/quantile.py  quantile LightGBM, conformal + adaptive calibration, evaluation
 pipeline/               offline CLI: python -m pipeline {synth,ingest,train}
 api/main.py             FastAPI: /api/flights/{meta,curve,metrics}
 web/                    React + TypeScript + Vite + Plotly
-tests/                  end-to-end: synth → ingest → train → API
+tests/                  calibration unit tests; end-to-end: synth → ingest → train → API
 data/, models/          generated, git-ignored
 ```
 
@@ -95,7 +110,7 @@ and features. The modeling layer is domain-agnostic.
 ## Roadmap
 
 - [ ] "Buy now or wait": a classifier for P(fare drops > $X within N days)
-- [ ] Adaptive / time-weighted conformal calibration to hold coverage under drift
+- [x] Adaptive conformal calibration to hold coverage under drift
 - [ ] Cabin class as a feature (currently coach only)
 - [ ] Fan chart showing all confidence levels at once
 - [ ] MLflow experiment tracking; compare model variants
