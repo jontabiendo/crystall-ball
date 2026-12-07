@@ -1,0 +1,66 @@
+# Crystal Ball
+
+Price forecasting with **calibrated uncertainty**. The first domain is flight fares: pick a route and a
+departure date, and Crystal Ball shows the most likely fare for every booking day from 60 days out to
+the day before. Each fare comes with a range (50/80/90%) that is calibrated to hold up on future data.
+
+## How it works
+
+```
+raw CSV ──ingest──▶ clean Parquet ──train──▶ models/flights/ ──▶ FastAPI ──▶ React + Plotly
+(Polars, streamed)                (LightGBM quantiles      (loads once,      (range band, confidence
+                                   + conformal calibration) predicts in ms)   slider, accuracy panel)
+```
+
+- **Quantile regression.** One LightGBM model each for the 5th, 10th, 25th, 50th, 75th, 90th and
+  95th percentiles. Predicted quantiles are sorted per row so they can never cross.
+- **Conformal calibration (CQR).** A held-out calibration window measures how often real fares fall
+  outside each raw range, and each range is widened just enough that an "80% range" contains about
+  80% of fares.
+- **Honest evaluation.** The data is split by *search date*: train on the past, then calibrate and
+  test on later searches. The UI reports the test error and the coverage actually achieved.
+- **Built for large data.** Ingestion is lazy and streamed with Polars (`sink_parquet`), and training
+  hash-samples rows without loading the full file. The ~30 GB Kaggle file never has to fit in RAM.
+
+## Quick start
+
+```bash
+make setup          # venv + pip + npm install
+make synth train    # simulated data in the Kaggle schema, then train (~30s)
+make api            # terminal 1 → http://localhost:8000/docs
+make web            # terminal 2 → http://localhost:5173
+make check          # pytest + TypeScript typecheck
+```
+
+## Using the real data
+
+1. Download `itineraries.csv` from Kaggle: **"Flight Prices"** by dilwong (Expedia, Apr–Nov 2022,
+   ~80M rows).
+2. `make ingest CSV=/path/to/itineraries.csv`
+3. `make train MAX_ROWS=5000000` (raise or lower to fit your RAM and patience)
+
+The UI shows a "Simulated data" banner until a real dataset is trained.
+
+## Layout
+
+```
+crystalball/            shared library
+  domains/flights/      ingest (CSV→Parquet), features, synthetic generator
+  modeling/quantile.py  quantile LightGBM, conformal calibration, evaluation
+pipeline/               offline CLI: python -m pipeline {synth,ingest,train}
+api/main.py             FastAPI: /api/flights/{meta,curve,metrics}
+web/                    React + TypeScript + Vite + Plotly
+tests/                  end-to-end: synth → ingest → train → API
+data/, models/          generated, git-ignored
+```
+
+To add another price domain (hotels, cars, …), add `crystalball/domains/<name>/` with its own ingest
+and features. The modeling layer is domain-agnostic.
+
+## Roadmap
+
+- [ ] "Buy now or wait": a classifier for P(fare drops > $X within N days)
+- [ ] Fan chart showing all confidence levels at once
+- [ ] MLflow experiment tracking; compare model variants
+- [ ] Small CSV uploads in the UI (size-capped) for user-supplied fares
+- [ ] Docker Compose + deploy (front end: Vercel/GitHub Pages, API: Fly.io/Render, data: Cloudflare R2)

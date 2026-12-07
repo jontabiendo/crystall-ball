@@ -1,0 +1,32 @@
+# docker compose run --rm pipeline synth     # or: ingest /app/data/itineraries.csv
+# docker compose run --rm pipeline train
+# docker compose up --build                  # → http://localhost:8080
+services:
+  api:
+    build: { context: ., dockerfile: api/Dockerfile }
+    image: crystal-ball-api
+    volumes:
+      - ./models:/app/models:ro
+    environment:
+      CB_CORS_ORIGINS: http://localhost:8080
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  web:
+    build: ./web
+    ports:
+      - "8080:80"
+    depends_on:
+      api: { condition: service_healthy }
+
+  pipeline:
+    image: crystal-ball-api
+    build: { context: ., dockerfile: api/Dockerfile }
+    entrypoint: ["python", "-m", "pipeline"]
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+    profiles: ["tools"]

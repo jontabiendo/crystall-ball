@@ -1,0 +1,30 @@
+PY := .venv/bin/python
+ROWS ?= 300000
+MAX_ROWS ?= 2000000
+.PHONY: setup synth ingest train api web test check
+
+setup:            ## create venv + install Python and web deps
+	python3 -m venv .venv
+	.venv/bin/pip install -e ".[api,dev]"
+	cd web && npm install
+
+synth:            ## generate simulated data (Kaggle schema) and ingest it
+	$(PY) -m pipeline synth --rows $(ROWS)
+
+ingest:           ## ingest the real Kaggle file: make ingest CSV=path/to/itineraries.csv
+	$(PY) -m pipeline ingest $(CSV)
+
+train:            ## train quantile models + conformal calibration
+	$(PY) -m pipeline train --max-rows $(MAX_ROWS)
+
+api:              ## run the API on :8000
+	.venv/bin/uvicorn api.main:app --reload --port 8000
+
+web:              ## run the front end on :5173 (proxies /api to :8000)
+	cd web && npm run dev
+
+test:
+	.venv/bin/pytest -q
+
+check: test       ## tests + front-end typecheck
+	cd web && npm run typecheck

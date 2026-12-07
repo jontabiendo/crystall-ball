@@ -1,0 +1,21 @@
+# data & models are large / generated
+data/*
+!data/.gitkeep
+models/*
+!models/.gitkeep
+mlruns/
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# node
+web/node_modules/
+web/dist/
+
+.env
+.DS_Store
+*.tsbuildinfo
