@@ -179,7 +179,7 @@ export default function App() {
                 <span className="tile-label">If you wait until 3 days out</span>
                 <span className="tile-value">{usd(lastMinute.median)}</span>
                 <span className="tile-sub">
-                  {lastMinute.median > curve.cheapest.median
+                  {lastMinute.median - curve.cheapest.median >= 10
                     ? `+${usd(lastMinute.median - curve.cheapest.median)} vs. best`
                     : "about the same as best"}
                 </span>

@@ -61,7 +61,9 @@ export function PriceCurveChart({ points, cheapest, level }: Props) {
       {
         x: [cheapest.days_until], y: [cheapest.median], type: "scatter", mode: "text+markers",
         marker: { size: 10, color: c.series, line: { color: c.surface, width: 2 } },
-        text: [`Cheapest · ${cheapest.days_until} days out`], textposition: "bottom center",
+        text: [`Cheapest · ${cheapest.days_until} days out`],
+        // Keep the label inside the plot when the point sits near either end of the (reversed) x axis.
+        textposition: cheapest.days_until <= 12 ? "bottom left" : cheapest.days_until >= 50 ? "bottom right" : "bottom center",
         textfont: { color: c.text, size: 12 }, hoverinfo: "skip",
       },
     ];

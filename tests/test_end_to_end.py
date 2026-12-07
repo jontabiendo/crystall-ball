@@ -33,6 +33,14 @@ def test_iso_duration_parsing():
     assert df.select(I._iso_duration_minutes("d")).to_series().to_list() == [149, 45, 1620, 300]
 
 
+def test_only_all_coach_itineraries_kept(tmp_path):
+    raw = S.generate(4).with_columns(
+        pl.Series("segmentsCabinCode", ["coach", "coach||coach", "coach||first", "business"])
+    )
+    raw.write_csv(tmp_path / "raw.csv")
+    assert I.ingest(tmp_path / "raw.csv", tmp_path / "clean.parquet") == 2
+
+
 @pytest.fixture(scope="module")
 def trained(clean, tmp_path_factory):
     df = F.add_features(clean.lazy()).collect()

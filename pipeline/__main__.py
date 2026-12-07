@@ -57,6 +57,14 @@ def cmd_train(a):
     df = _load_sample(a.max_rows)
     print(f"loaded {df.height:,} rows ({time.time() - t0:.1f}s)")
 
+    # Some carriers (Spirit, in the Kaggle data) never report distance. Airport-to-airport
+    # distance doesn't depend on the airline, so borrow the route's median from other rows.
+    missing = df["distance"].null_count()
+    if missing:
+        route_dist = pl.col("distance").median().over("origin", "destination", "is_nonstop")
+        df = df.with_columns(pl.col("distance").fill_null(route_dist).fill_null(pl.col("distance").median().over("origin", "destination")))
+        print(f"filled {missing - df['distance'].null_count():,} missing distances from route medians")
+
     # Time-based split on search date: train on the past, calibrate and test on the future.
     cut_cal, cut_test = df.select(
         pl.col("search_date").quantile(0.70, "nearest").alias("a"),
@@ -66,6 +74,11 @@ def cmd_train(a):
     cal = df.filter((pl.col("search_date") >= cut_cal) & (pl.col("search_date") < cut_test))
     test = df.filter(pl.col("search_date") >= cut_test)
     print(f"split  train={train.height:,}  calibrate={cal.height:,}  test={test.height:,}")
+    if min(train.height, cal.height, test.height) == 0:
+        raise SystemExit(
+            f"Can't split by search date: the data has only {df['search_date'].n_unique()} distinct search "
+            "date(s). Training needs searches spread over time (train on earlier, test on later)."
+        )
 
     categories = {c: sorted(df[c].unique().drop_nulls().to_list()) for c in F.CATEGORICAL}
     X = lambda d: F.to_model_frame(d, categories)  # noqa: E731

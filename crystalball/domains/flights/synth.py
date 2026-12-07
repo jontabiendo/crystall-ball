@@ -101,6 +101,7 @@ def generate(n_rows: int, seed: int = 7) -> pl.DataFrame:
             "seatsRemaining": rng.integers(1, 10, n_rows),
             "totalTravelDistance": distance.astype(int),
             "segmentsAirlineName": ["||".join([a] * s) for a, s in zip(airline_names[airline_idx], segs)],
+            "segmentsCabinCode": ["||".join(["coach"] * s) for s in segs],
             "segmentsDepartureTimeRaw": [
                 f"{fd}T{h:02d}:{rng_m:02d}:00.000-04:00"
                 for fd, h, rng_m in zip(flight_dates.astype(str), dep_hour, rng.integers(0, 60, n_rows))

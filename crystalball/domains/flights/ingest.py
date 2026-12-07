@@ -23,6 +23,7 @@ RAW_COLUMNS = [
     "totalTravelDistance",
     "segmentsAirlineName",
     "segmentsDepartureTimeRaw",
+    "segmentsCabinCode",
 ]
 
 MAX_DAYS_UNTIL = 60
@@ -41,11 +42,18 @@ def _iso_duration_minutes(col: str) -> pl.Expr:
     return part("D") * 1440 + part("H") * 60 + minutes
 
 
+def _all_coach() -> pl.Expr:
+    """Every segment is economy. The model has no cabin feature yet, so first,
+    business and premium fares would only show up as noise and widen the ranges."""
+    return pl.col("segmentsCabinCode").str.split("||").list.eval(pl.element() == "coach").list.all()
+
+
 def clean(lf: pl.LazyFrame) -> pl.LazyFrame:
     search = pl.col("searchDate").str.to_date("%Y-%m-%d")
     flight = pl.col("flightDate").str.to_date("%Y-%m-%d")
     return (
         lf.select(RAW_COLUMNS)
+        .filter(_all_coach())
         .select(
             search.alias("search_date"),
             flight.alias("flight_date"),

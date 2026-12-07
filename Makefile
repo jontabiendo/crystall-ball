@@ -1,12 +1,20 @@
 PY := .venv/bin/python
 ROWS ?= 300000
 MAX_ROWS ?= 2000000
-.PHONY: setup synth ingest train api web test check up down docker-train
+.PHONY: setup download ingest-kaggle synth ingest train api web test check up down docker-train
 
 setup:            ## create venv + install Python and web deps
 	python3 -m venv .venv
-	.venv/bin/pip install -e ".[api,dev]"
+	.venv/bin/pip install -e ".[api,dev,data]"
 	cd web && npm install
+
+RAW := data/flights/raw
+
+download:         ## download the Kaggle "Flight Prices" dataset (~5 GB zip -> ~31 GB CSV); needs Kaggle auth
+	.venv/bin/kaggle datasets download -d dilwong/flightprices -p $(RAW) --unzip
+
+ingest-kaggle:    ## ingest the downloaded Kaggle CSV
+	$(PY) -m pipeline ingest $(RAW)/itineraries.csv
 
 synth:            ## generate simulated data (Kaggle schema) and ingest it
 	$(PY) -m pipeline synth --rows $(ROWS)
