@@ -1,0 +1,35 @@
+# API image for AWS Lambda. Build context: repo root, with trained model files
+# in models/flights/ (the deploy workflow puts them there before building).
+#
+#   docker buildx build --platform linux/amd64 --provenance=false \
+#     -f api/Dockerfile.lambda -t crystal-ball-api .
+#
+# It's the same app as api/Dockerfile, plus the AWS Lambda Web Adapter, which
+# turns Lambda's events into ordinary HTTP requests for uvicorn. Outside Lambda
+# the adapter does nothing, so `docker run -p 8000:8000` still works locally.
+FROM python:3.12-slim
+
+COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:1.1.0 /lambda-adapter /opt/extensions/lambda-adapter
+
+# LightGBM needs the OpenMP runtime.
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY pyproject.toml ./
+COPY crystalball ./crystalball
+COPY pipeline ./pipeline
+COPY api ./api
+RUN pip install --no-cache-dir ".[api]"
+
+# The model is baked into the image, so a cold start reads it from local disk.
+COPY models/flights ./models/flights
+
+ENV CB_DATA_DIR=/tmp/data \
+    CB_MODELS_DIR=/app/models \
+    HOME=/tmp \
+    PORT=8000 \
+    AWS_LWA_PORT=8000 \
+    AWS_LWA_READINESS_CHECK_PATH=/api/health
+EXPOSE 8000
+CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]

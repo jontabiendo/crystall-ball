@@ -91,6 +91,13 @@ Not every route follows the textbook booking curve. Boston → SFO nonstop fligh
 got *cheaper* close to departure in the raw data (median $529 when booked 46–60 days out vs. $330
 in the last week), and the model reproduces that.
 
+## Deploying to AWS
+
+The live app runs on AWS Lambda (API), S3 (front end) and CloudFront, written as AWS CDK
+code in `infra/`. Every push to `main` that passes CI deploys through GitHub Actions, with
+short-lived OIDC credentials instead of stored AWS keys. See [infra/README.md](infra/README.md)
+for the one-time setup, costs and monitoring.
+
 ## Layout
 
 ```
@@ -101,6 +108,7 @@ pipeline/               offline CLI: python -m pipeline {synth,ingest,train}
 api/main.py             FastAPI: /api/flights/{meta,curve,metrics}
 web/                    React + TypeScript + Vite + Plotly
 tests/                  calibration unit tests; end-to-end: synth → ingest → train → API
+infra/                  AWS CDK app: Lambda, S3, CloudFront, alarms, GitHub deploy role
 data/, models/          generated, git-ignored
 ```
 
@@ -115,4 +123,4 @@ and features. The modeling layer is domain-agnostic.
 - [ ] Fan chart showing all confidence levels at once
 - [ ] MLflow experiment tracking; compare model variants
 - [ ] Small CSV uploads in the UI (size-capped) for user-supplied fares
-- [ ] Deploy (front end: Vercel/GitHub Pages, API: Fly.io/Render, data: Cloudflare R2)
+- [ ] Deploy to AWS: Lambda + S3 + CloudFront, deployed from GitHub Actions (code in `infra/`, going live)
