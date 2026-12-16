@@ -1,0 +1,105 @@
+name: Deploy
+
+# Deploys Crystal Ball to AWS after CI passes on main, or from the Run workflow
+# button. It skips itself until the one-time AWS setup in infra/README.md is done
+# and the AWS_ROLE_ARN variable is set. No AWS keys are stored in GitHub: each run
+# gets short-lived credentials through OIDC, for the production environment only.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      vars.AWS_ROLE_ARN != '' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ steps.outputs.outputs.site_url }}
+    permissions:
+      id-token: write   # lets the job ask GitHub for an OIDC token
+      contents: read
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      IMAGE_TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.IMAGE_TAG }}
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: crystal-ball-deploy
+
+      - name: Get the model files
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          mkdir -p models/flights
+          aws s3 sync "s3://crystal-ball-models-${account}/flights/" models/flights/
+          ls -la models/flights
+
+      - uses: actions/setup-python@v5
+        if: hashFiles('models/flights/bundle.joblib') == ''
+        with:
+          python-version: "3.12"
+
+      # Only when no model has been uploaded yet: the app labels these forecasts as synthetic.
+      - name: Train the synthetic model if none was uploaded
+        if: hashFiles('models/flights/bundle.joblib') == ''
+        run: |
+          echo "::warning::No model files in the models bucket, so this deploy serves the synthetic model."
+          pip install -e ".[api]"
+          python -m pipeline synth --rows 300000
+          python -m pipeline train
+
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+
+      - name: Build and push the API image
+        run: |
+          image="${{ steps.ecr.outputs.registry }}/crystal-ball-api:${IMAGE_TAG}"
+          # Lambda needs a single-platform image with no attestation manifests.
+          docker build --platform linux/amd64 --provenance=false --sbom=false \
+            -f api/Dockerfile.lambda -t "$image" .
+          docker push "$image"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            infra/package-lock.json
+
+      - name: Build the front end
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Deploy the AWS stack
+        working-directory: infra
+        run: |
+          npm ci
+          npx cdk deploy CrystalBall --require-approval never \
+            -c imageTag="$IMAGE_TAG" --outputs-file outputs.json
+
+      - name: Read the site address
+        id: outputs
+        run: echo "site_url=$(jq -r '.CrystalBall.SiteUrl' infra/outputs.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke test the live site
+        env:
+          CHECK_PAGE: "1"
+        run: .github/scripts/smoke-test.sh "${{ steps.outputs.outputs.site_url }}"
