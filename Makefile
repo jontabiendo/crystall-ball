@@ -1,7 +1,7 @@
 PY := .venv/bin/python
 ROWS ?= 300000
 MAX_ROWS ?= 2000000
-.PHONY: setup download ingest-kaggle synth ingest train api web test check up down docker-train
+.PHONY: demo setup download ingest-kaggle synth ingest train api web test check up down docker-train
 
 setup:            ## create venv + install Python and web deps
 	python3 -m venv .venv
@@ -46,3 +46,5 @@ down:
 docker-train:     ## generate data + train inside Docker (no local Python needed)
 	docker compose run --rm pipeline synth --rows $(ROWS)
 	docker compose run --rm pipeline train --max-rows $(MAX_ROWS)
+
+demo: docker-train up  ## one command: simulated data + training in Docker, then the app → http://localhost:8080

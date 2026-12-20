@@ -1,16 +1,54 @@
 # Crystal Ball
 
+[![CI](https://github.com/jontabiendo/crystall-ball/actions/workflows/ci.yml/badge.svg)](https://github.com/jontabiendo/crystall-ball/actions/workflows/ci.yml)
+
 Price forecasting with **calibrated uncertainty**. The first domain is flight fares: pick a route and a
 departure date, and Crystal Ball shows the most likely fare for every booking day from 60 days out to
 the day before. Each fare comes with a range (50/80/90%) that is calibrated to hold up on future data.
 
-## How it works
+**Live:** not deployed yet. Run the whole stack locally with the one command below.
+**Portfolio write-up:** [jontabiendo.github.io/work/crystal-ball](https://jontabiendo.github.io/work/crystal-ball/)
 
+## Quick start (one command)
+
+Needs Docker.
+
+```bash
+make demo           # simulated data + training in Docker, then the app → http://localhost:8080
 ```
-raw CSV ──ingest──▶ clean Parquet ──train──▶ models/flights/ ──▶ FastAPI ──▶ React + Plotly
-(Polars, streamed)                (LightGBM quantiles      (loads once,      (range band, confidence
-                                   + conformal calibration) predicts in ms)   slider, accuracy panel)
+
+`make demo` runs `make docker-train` and then `make up`. Stop it with `make down`.
+To work on the code without Docker, see [Working on the code](#working-on-the-code) below.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    CSV["Raw CSV<br/>Kaggle, ~31 GB"] -->|"ingest<br/>Polars, streamed"| PQ["Clean Parquet"]
+    SYN["Synthetic generator<br/>same schema"] --> PQ
+    PQ -->|"train<br/>hash-sampled rows"| M["models/flights/<br/>LightGBM quantiles<br/>+ conformal calibration"]
+    M -->|"loaded once at startup"| API["FastAPI<br/>/api/flights/*"]
+    API -->|"JSON"| WEB["React + Plotly<br/>served by nginx"]
+    USER(["Browser"]) --> WEB
 ```
+
+The pipeline runs offline; the API never trains per request, so predictions come back in
+milliseconds. In Docker, nginx serves the React build and forwards `/api` to the API, so the browser
+only ever talks to one address.
+
+## Trade-offs
+
+| I chose | Instead of | Why | What it costs |
+|---|---|---|---|
+| One LightGBM model per quantile | A single point-estimate model, or a Bayesian model | Gives a fare *and* a range, trains fast on millions of rows | Seven models to train; quantiles can cross, so each row's predictions are sorted |
+| Conformal calibration with daily adaptive recalibration (ACI) | Trusting the raw quantiles, or one fixed calibration | An "80% range" really holds about 80% of fares, even as prices drift with the season | Ranges are 6–8% wider than with fixed calibration |
+| Polars, lazy and streamed | pandas | The 31 GB file is cleaned in 23 s with 2.7 GB peak memory, on a laptop | A less familiar API, and some libraries still expect pandas |
+| Splitting train/test by search date | A random split | Mirrors real use: train on the past, judge on later searches | The error looks worse than a random split would report, which is the point |
+| Training on a 2M-row hash sample | Training on all 82M rows | Training takes minutes instead of hours, and the sample is repeatable | Rare routes get fewer examples |
+| Models loaded once when the API starts | Loading per request, or a separate model server | Fast responses with one simple service | New models need an API restart |
+| A synthetic data generator in the Kaggle schema | Requiring the Kaggle download | Anyone can run the full pipeline in about 30 seconds | Its numbers aren't real fares; the results table below uses the real data |
+
+## How it works
 
 - **Quantile regression.** One LightGBM model each for the 5th, 10th, 25th, 50th, 75th, 90th and
   95th percentiles. Predicted quantiles are sorted per row so they can never cross.
@@ -27,7 +65,7 @@ raw CSV ──ingest──▶ clean Parquet ──train──▶ models/flights/
 - **Built for large data.** Ingestion is lazy and streamed with Polars (`sink_parquet`), and training
   hash-samples rows without loading the full file. The ~30 GB Kaggle file never has to fit in RAM.
 
-## Quick start
+## Working on the code
 
 ```bash
 make setup          # venv + pip + npm install
@@ -40,6 +78,7 @@ make check          # pytest + TypeScript typecheck
 ### With Docker only
 
 ```bash
+make demo          # both steps below in one go
 make docker-train   # synthetic data + training inside the pipeline container
 make up             # api + nginx-served web → http://localhost:8080
 make down
