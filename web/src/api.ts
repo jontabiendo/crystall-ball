@@ -46,10 +46,24 @@ export interface Metrics {
   feature_importance: { feature: string; share: number }[];
 }
 
+// On AWS, CloudFront signs each call it forwards to the API's Lambda, and for
+// requests with a body Lambda needs the body's SHA-256 in this header.
+// It's harmless everywhere else, so it's always sent when the browser can hash.
+async function bodyHashHeader(body: RequestInit["body"]): Promise<Record<string, string>> {
+  if (typeof body !== "string" || !globalThis.crypto?.subtle) return {};
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
+  const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  return { "x-amz-content-sha256": hex };
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
+    headers: {
+      "Content-Type": "application/json",
+      ...(await bodyHashHeader(init?.body)),
+      ...init?.headers,
+    },
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));

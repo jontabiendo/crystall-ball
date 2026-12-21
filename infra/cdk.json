@@ -1,0 +1,7 @@
+{
+  "app": "npx tsx bin/app.ts",
+  "context": {
+    "githubRepo": "jontabiendo/crystall-ball",
+    "githubEnvironment": "production"
+  }
+}
