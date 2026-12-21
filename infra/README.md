@@ -18,8 +18,9 @@ browser ──▶ CloudFront ──┬── /*      ──▶ S3 bucket (React 
   `x-amz-content-sha256` header on its one POST.
 - **Deploys:** `.github/workflows/deploy.yml` runs after CI passes on `main`. GitHub
   gets short-lived AWS credentials through OIDC; no AWS keys are stored in GitHub.
-- **Monitoring:** four CloudWatch alarms (API errors, throttles, slow responses,
-  CloudFront server errors) email through the `crystal-ball-alerts` SNS topic; a
+- **Monitoring:** CloudWatch alarms for API errors, throttles and slow responses (plus
+  CloudFront server errors when the stack is in us-east-1, the only region where
+  CloudFront reports metrics) email through the `crystal-ball-alerts` SNS topic; a
   `CrystalBall` CloudWatch dashboard; API logs kept 14 days; and
   `.github/workflows/health.yml` checks the live site every 6 hours.
 
@@ -53,7 +54,7 @@ allowances at this size. Set the budget alert below before anything else.
    npx cdk deploy CrystalBallSetup
    ```
 
-   Until this branch is merged, add `--branch deploy-aws` to the `git clone` line.
+   The stacks go to whichever region the console is set to when you open CloudShell.
    Note the `DeployRoleArn` and `ModelsBucket` values it prints at the end.
 4. **Model files.** In the S3 console, open the `crystal-ball-models-…` bucket, create a
    folder named `flights`, and upload `bundle.joblib`, `route_stats.parquet` and
@@ -63,7 +64,9 @@ allowances at this size. Set the budget alert below before anything else.
    - Settings → Environments → New environment `production`; under Deployment branches,
      allow only `main`.
    - Settings → Secrets and variables → Actions → Variables: add `AWS_ROLE_ARN` (the
-     `DeployRoleArn` value) and `AWS_REGION` = `us-east-1`. Neither is a secret.
+     `DeployRoleArn` value) and `AWS_REGION`, the region you ran step 3 in (for
+     example `us-east-1` for N. Virginia or `us-east-2` for Ohio). Neither is a secret.
+     The deploy stops with a clear message if the two don't match.
 6. **First deploy.** Merge to `main`, or run the Deploy workflow from the Actions tab.
    The run's summary shows the site address (`https://….cloudfront.net`).
 7. **Alerts.** In the SNS console, open the `crystal-ball-alerts` topic, create an email

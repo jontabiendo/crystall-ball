@@ -45,8 +45,17 @@ jobs:
       - name: Get the model files
         run: |
           account=$(aws sts get-caller-identity --query Account --output text)
+          bucket="crystal-ball-models-${account}"
+          # The setup stack's region is where the image repo and CDK's bootstrap live,
+          # so the deploy has to use that same region.
+          setup_region=$(aws s3api get-bucket-location --bucket "$bucket" --query LocationConstraint --output text)
+          [ "$setup_region" = "None" ] && setup_region=us-east-1
+          if [ "$setup_region" != "$AWS_REGION" ]; then
+            echo "::error::The one-time setup is in ${setup_region}, but this deploy uses ${AWS_REGION}. Set the AWS_REGION variable to ${setup_region} in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
           mkdir -p models/flights
-          aws s3 sync "s3://crystal-ball-models-${account}/flights/" models/flights/
+          aws s3 sync "s3://${bucket}/flights/" models/flights/
           ls -la models/flights
 
       - uses: actions/setup-python@v5
