@@ -124,7 +124,7 @@ function handler(event) {
         dimensionsMap: { DistributionId: distribution.distributionId, Region: "Global" },
         statistic,
         period: fiveMin,
-        region: "us-east-1",
+        region: "us-east-1", // CloudFront metrics live here whatever the stack's region
       });
 
     const alarms: cloudwatch.Alarm[] = [
@@ -152,14 +152,22 @@ function handler(event) {
         datapointsToAlarm: 2,
         treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
       }),
-      new cloudwatch.Alarm(this, "SiteErrors", {
-        alarmDescription: "More than 5% of requests to the site failed with a server error",
-        metric: cdnMetric("5xxErrorRate"),
-        threshold: 5,
-        evaluationPeriods: 2,
-        treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
-      }),
     ];
+    // CloudFront reports its metrics only in us-east-1, and an alarm can only watch
+    // metrics in its own region, so this alarm exists only when the stack is there.
+    // Elsewhere the dashboard still shows the error rate, and the health check
+    // workflow catches a site that's down.
+    if (this.region === "us-east-1") {
+      alarms.push(
+        new cloudwatch.Alarm(this, "SiteErrors", {
+          alarmDescription: "More than 5% of requests to the site failed with a server error",
+          metric: cdnMetric("5xxErrorRate"),
+          threshold: 5,
+          evaluationPeriods: 2,
+          treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+        }),
+      );
+    }
     for (const alarm of alarms) {
       alarm.addAlarmAction(notify);
       alarm.addOkAction(notify);
